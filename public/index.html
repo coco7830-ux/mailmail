@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="지표추적자" />
+  <meta name="theme-color" content="#F4F5F7" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <title>지표추적자</title>
+  <style>
+    :root {
+      --bg: #F4F5F7;
+      --card: #FFFFFF;
+      --border: #E6E8EC;
+      --border-soft: #F0F2F5;
+      --text: #111827;
+      --text-sub: #4B5563;
+      --text-muted: #8B95A1;
+      --up: #DC2626;
+      --down: #2563EB;
+      --flat: #6B7280;
+      --safe-bg: #ECFDF5;
+      --safe-fg: #047857;
+      --safe-dot: #10B981;
+      --watch-bg: #F3F4F6;
+      --watch-fg: #4B5563;
+      --watch-dot: #9CA3AF;
+      --warn-bg: #FFFBEB;
+      --warn-fg: #B45309;
+      --warn-dot: #F59E0B;
+      --danger-bg: #FEF2F2;
+      --danger-fg: #B91C1C;
+      --danger-dot: #EF4444;
+      --ma: #6366F1;
+      --accent: #111827;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 14px;
+      line-height: 1.48;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px calc(env(safe-area-inset-bottom, 0px) + 28px);
+    }
+
+    /* 상단 헤더 */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 2px 2px 4px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-logo {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      object-fit: cover;
+      flex-shrink: 0;
+      box-shadow: 0 1px 3px rgba(37, 99, 235, 0.2);
+    }
+
+    .brand-text {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18.5px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-sub);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 9px;
+    }
+
+    .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--safe-dot);
+    }
+    .live-dot.preview { background: var(--warn-dot); }
+    .live-dot.syncing { background: #3B82F6; animation: pulse 1s infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    .btn-refresh {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .btn-refresh:active { background: #E5E7EB; }
+    .btn-refresh.loading svg { animation: spin 0.8s linear infinite; }
+
+    .btn-stop {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text-sub);
+      height: 30px;
+      padding: 0 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .btn-stop:hover { background: #FEE2E2; color: #B91C1C; border-color: #FECACA; }
+
+    @keyframes spin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .preview-banner {
+      display: none;
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #92400E;
+      font-size: 11.5px;
+      border-radius: 10px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+    }
+    .preview-banner.show { display: block; }
+
+    /* 공통 카드 */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+    }
+
+    /* 1. 오늘의 시장 정돈된 3줄 브리핑 */
+    .weather-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 9px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .weather-badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      letter-spacing: -0.01em;
+    }
+    .weather-badge.safe { background: var(--safe-bg); color: var(--safe-fg); }
+    .weather-badge.watch { background: var(--watch-bg); color: var(--watch-fg); }
+    .weather-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .weather-badge.danger { background: var(--danger-bg); color: var(--danger-fg); }
+
+    .weather-counts {
+      display: flex;
+      gap: 8px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .wc-safe { color: var(--safe-fg); }
+    .wc-warn { color: var(--warn-fg); }
+    .wc-danger { color: var(--danger-fg); }
+
+    .brief-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .brief-row {
+      display: grid;
+      grid-template-columns: 64px 1fr;
+      align-items: baseline;
+      gap: 8px;
+      padding: 2px 0;
+    }
+
+    .brief-row.row-action {
+      margin-top: 2px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: #F8FAFC;
+      border: 1px solid #EDF0F4;
+      grid-template-columns: 58px 1fr;
+    }
+
+    .brief-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      text-align: center;
+      padding: 2px 5px;
+      border-radius: 6px;
+      background: #F3F4F6;
+      color: #4B5563;
+      white-space: nowrap;
+      letter-spacing: -0.02em;
+    }
+    .brief-tag.t-danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .brief-tag.t-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .brief-tag.t-safe { background: var(--safe-bg); color: var(--safe-fg); }
+    .brief-tag.t-action { background: #111827; color: #FFFFFF; }
+
+    .brief-txt {
+      font-size: 12.5px;
+      font-weight: 500;
+      color: #1F2937;
+      line-height: 1.5;
+      letter-spacing: -0.015em;
+      word-break: keep-all;
+    }
+    .brief-row.row-action .brief-txt {
+      font-weight: 600;
+      color: #111827;
+    }
+
+    /* 2. 간밤 주요 뉴스 (최대 3개, 메인 제목만) */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+    }
+
+    .section-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-sub);
+    }
+
+    .section-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .news-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .news-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      text-decoration: none;
+      color: var(--text);
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: #F9FAFB;
+      border: 1px solid var(--border-soft);
+    }
+    .news-item:active { background: #F0F2F5; }
+
+    .news-num {
+      flex-shrink: 0;
+      width: 17px;
+      height: 17px;
+      border-radius: 5px;
+      background: #E5E7EB;
+      color: #374151;
+      font-size: 10.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .news-title {
+      font-size: 12.6px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.35;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 3. 일간 / 주간 / 월간 탭 */
+    .tabs-wrap {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: #E8EAEE;
+      padding: 3px;
+      border-radius: 11px;
+      margin: 12px 0 8px;
+    }
+
+    .tab-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 7px 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+
+    .tab-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+
+    .tab-cnt {
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-left: 2px;
+      font-size: 11px;
+    }
+    .tab-btn.active .tab-cnt { color: var(--text-sub); }
+
+    .list-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 2px 3px 6px;
+    }
+
+    .list-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+
+    .toggle-all-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text-sub);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .toggle-all-btn:active { background: #E5E7EB; }
+
+    /* 4. 접이식 지표 카드 */
+    .ind-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .ind-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 2px rgba(16, 24, 40, 0.025);
+    }
+    .ind-card.st-danger { border-left: 3.5px solid var(--danger-dot); }
+    .ind-card.st-warn { border-left: 3.5px solid var(--warn-dot); }
+
+    .ind-summary {
+      width: 100%;
+      appearance: none;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      padding: 10px 12px;
+      cursor: pointer;
+      display: block;
+      font-family: inherit;
+    }
+    .ind-summary:active { background: #F9FAFB; }
+
+    .ind-row-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .ind-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .dot-safe { background: var(--safe-dot); }
+    .dot-watch { background: var(--watch-dot); }
+    .dot-warn { background: var(--warn-dot); }
+    .dot-danger { background: var(--danger-dot); }
+
+    .ind-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .ind-code {
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .ind-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+
+    .ind-nums {
+      text-align: right;
+      line-height: 1.2;
+    }
+
+    .ind-val {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .ind-chg {
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .dir-up { color: var(--up); }
+    .dir-down { color: var(--down); }
+    .dir-flat { color: var(--flat); }
+
+    .pill {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .pill-safe { background: var(--safe-bg); color: var(--safe-fg); }
+    .pill-watch { background: var(--watch-bg); color: var(--watch-fg); }
+    .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .pill-danger { background: var(--danger-bg); color: var(--danger-fg); }
+
+    .chev {
+      width: 15px;
+      height: 15px;
+      color: var(--text-muted);
+      transition: transform 0.18s ease;
+      flex-shrink: 0;
+    }
+    .ind-card.open .chev { transform: rotate(180deg); }
+
+    .ind-oneliner {
+      margin-top: 5px;
+      padding-left: 14px;
+      font-size: 12px;
+      color: var(--text-sub);
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ind-card.open .ind-oneliner {
+      white-space: normal;
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    /* 상세 차트 영역 */
+    .ind-detail {
+      display: none;
+      padding: 0 12px 12px;
+      border-top: 1px solid var(--border-soft);
+      background: #FAFBFD;
+    }
+    .ind-card.open .ind-detail { display: block; }
+
+    .chart-box {
+      margin-top: 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px 8px;
+    }
+
+    .chart-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+
+    .tf-group {
+      display: inline-flex;
+      background: #F1F3F5;
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .tf-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 7px;
+      border-radius: 5px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .tf-btn.active {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .chart-legend {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .leg-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .leg-line {
+      width: 10px;
+      height: 2px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+    .leg-ma {
+      width: 10px;
+      height: 0;
+      border-top: 1.8px dashed var(--ma);
+      display: inline-block;
+    }
+
+    .chart-readout {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-sub);
+      background: #F8FAFC;
+      border-radius: 6px;
+      padding: 4px 8px;
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+      min-height: 24px;
+    }
+    .readout-main strong { color: var(--text); font-weight: 800; }
+    .readout-sub { color: var(--text-muted); font-size: 10.5px; }
+
+    .chart-svg-wrap {
+      position: relative;
+      width: 100%;
+      touch-action: pan-y;
+      user-select: none;
+    }
+
+    .chart-svg {
+      width: 100%;
+      height: 162px;
+      display: block;
+    }
+
+    .delta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .delta-cell {
+      background: var(--card);
+      border: 1px solid var(--border-soft);
+      border-radius: 8px;
+      padding: 5px 7px;
+      text-align: center;
+    }
+    .delta-lbl {
+      font-size: 10px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .delta-val {
+      font-size: 12px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin-top: 1px;
+    }
+
+    .extras-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .extra-chip {
+      font-size: 11px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 4px 8px;
+      color: var(--text-sub);
+    }
+    .extra-chip strong { color: var(--text); margin-left: 4px; }
+
+    .detail-desc {
+      margin: 9px 0 5px;
+      font-size: 12px;
+      color: var(--text-sub);
+      line-height: 1.5;
+    }
+
+    .detail-threshold {
+      font-size: 11.5px;
+      color: #374151;
+      background: #F3F4F6;
+      border-radius: 7px;
+      padding: 6px 8px;
+      font-weight: 600;
+    }
+
+    .footer {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .skeleton {
+      text-align: center;
+      padding: 24px 12px;
+      color: var(--text-muted);
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="/favicon.png" alt="지표추적자" onerror="this.style.display='none'" />
+        <div class="brand-text">
+          <h1>지표추적자</h1>
+          <span class="brand-sub" id="updatedAt">불러오는 중...</span>
+        </div>
+      </div>
+      <div class="top-actions">
+        <span class="live-pill">
+          <span class="live-dot" id="liveDot"></span>
+          <span id="modeLabel">LIVE</span>
+        </span>
+        <button class="btn-refresh" id="refreshBtn" title="새로고침" aria-label="새로고침">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <polyline points="21 3 21 9 15 9" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="preview-banner" id="previewBanner">
+      미리보기 데이터입니다. GitHub에 올리고 Vercel로 배포하면 매일 실시간 데이터가 자동 연동됩니다.
+    </div>
+
+    <!-- 오늘의 시장 3줄 정돈 브리핑 -->
+    <section class="card">
+      <div class="weather-top">
+        <span class="weather-badge watch" id="weatherBadge">시장 진단 중</span>
+        <div class="weather-counts" id="weatherCounts"></div>
+      </div>
+      <div class="brief-list" id="weatherPoints">
+        <div class="brief-row">
+          <span class="brief-tag">진단중</span>
+          <span class="brief-txt">최신 지표를 불러와 오늘 시장 흐름을 정리하고 있습니다...</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 간밤 주요 뉴스 (최대 3건, 메인 제목만) -->
+    <section class="card">
+      <div class="section-head">
+        <span class="section-title">간밤 주요 뉴스</span>
+        <span class="section-sub">최대 3건 · 탭하여 원문</span>
+      </div>
+      <div class="news-list" id="newsList">
+        <div class="skeleton" style="padding:10px;">뉴스를 가져오는 중...</div>
+      </div>
+    </section>
+
+    <!-- 일간 / 주간 / 월간 탭 -->
+    <nav class="tabs-wrap" role="tablist">
+      <button class="tab-btn active" data-tab="daily">일간<span class="tab-cnt" id="cnt-daily">(12)</span></button>
+      <button class="tab-btn" data-tab="weekly">주간<span class="tab-cnt" id="cnt-weekly">(6)</span></button>
+      <button class="tab-btn" data-tab="monthly">월간<span class="tab-cnt" id="cnt-monthly">(5)</span></button>
+    </nav>
+
+    <div class="list-bar">
+      <span class="list-hint" id="listHint">경계·주의 순 정렬 · 탭하여 상세 차트 열기</span>
+      <button class="toggle-all-btn" id="toggleAllBtn">모두 펼치기</button>
+    </div>
+
+    <main class="ind-list" id="indList">
+      <div class="skeleton">실시간 지표 데이터를 수집하고 있습니다...</div>
+    </main>
+
+    <footer class="footer">
+      Yahoo Finance · Naver Finance · FRED · Google News 자동 연동
+    </footer>
+  </div>
+
+  <script>
+    function genDates(count, monthly) {
+      const out = [];
+      const now = new Date();
+      for (let i = count - 1; i >= 0; i--) {
+        const d = new Date(now);
+        if (monthly) d.setMonth(d.getMonth() - i);
+        else d.setDate(d.getDate() - Math.round(i * 1.4));
+        out.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`);
+      }
+      return out;
+    }
+
+    function genWave(base, amp, drift, count) {
+      const arr = [];
+      for (let i = 0; i < count; i++) {
+        arr.push(Number((base + i * drift + Math.sin(i * 0.28) * amp + Math.cos(i * 0.13) * amp * 0.5).toFixed(2)));
+      }
+      return arr;
+    }
+
+    const D40 = genDates(40, false);
+    const D90 = genDates(90, false);
+    const M36 = genDates(36, true);
+    const VOL40 = [98,104,112,95,88,102,125,118,96,91,105,110,99,87,94,108,116,102,90,85,103,111,97,89,93,101,88,82,79,84,76,72,68,64,59,55,51,54,49,53];
+    const FLOW40 = [1200,-2400,850,-3100,1900,4200,1500,-900,-2600,-4100,2100,3300,900,-1800,-2200,1600,2800,-500,-3400,-1200,2900,1100,-2700,-3800,1400,2200,-1100,-2900,-4500,1800,950,-1600,-2100,3200,1700,-800,-2400,-3600,-1900,-2850];
+
+    const PREVIEW_DATA = {
+      mode: "preview",
+      updated_at: "미리보기",
+      overall: {
+        level: "warn",
+        badge: "주의 필요",
+        points: [
+          { label: "거시 압력", tone: "danger", text: "미 국채 10년물(4.54%), 달러 인덱스(106.40) — 금리·환율 쪽에서 증시 상단을 누르고 있습니다." },
+          { label: "수급·거래량", tone: "neutral", text: "거래량(53%) 반토막 한산장 · 코스피 외국인(-2,850억) 매도 우위 · 반도체(SOX +1.65%) 견조 흐름입니다." },
+          { label: "오늘 대응", tone: "action", text: "거래량이 얇아 속임수 등락이 잦으니 추격 매수를 피하고 나눠서 대응하세요." }
+        ],
+        counts: { safe: 5, watch: 1, warn: 5, danger: 1 }
+      },
+      news: [
+        { title: "뉴욕증시 연말 거래량 급감 속 혼조 마감…반도체 선별 강세", link: "#" },
+        { title: "미 국채 10년물 금리 4.5%대 등락…달러 강세 압력 지속", link: "#" },
+        { title: "코스피 외국인 매도 우위 속 한산한 장세…대형주 중심 순환매", link: "#" }
+      ],
+      tabs: {
+        daily: [
+          { id: "move", name: "MOVE 채권 변동성", code: "MOVE", value: "116.4", change: "+6.20%", direction: "up", status: "danger", status_label: "경계", one_liner: "채권 변동성 발작 — 주식 시장 선행 충격 가능성 높음", detail: "채권판 VIX 지수입니다. 주식보다 먼저 반응하는 경향이 강합니다.", threshold: "경계 기준: 100 상회(주의), 115 이상(경계)", dates: D90, series: genWave(94, 4.5, 0.25, 90), as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "", decimals: 1, chart_type: "line", ref_lines: [{value:100,label:"주의 100",color:"#D97706"},{value:115,label:"경계 115",color:"#DC2626"}], period_deltas: [{label:"1주",value:"+5.4%",direction:"up"},{label:"1개월",value:"+12.1%",direction:"up"},{label:"3개월",value:"+21.0%",direction:"up"}], extras: [] },
+          { id: "mkt_vol", name: "시장 거래량", code: "VOL 20D", value: "53%", change: "평균대비 -47%p", direction: "down", status: "warn", status_label: "주의", one_liner: "거래량 반토막(극단적 한산장) — 얇은 호가 속 휩소·추세 왜곡 주의", detail: "미국 SPY와 한국 코스피의 최근 거래량을 직전 20일 평균(=100%)과 비교합니다.", threshold: "체크 기준: 60% 이하(한산·휩소 주의), 100%(보통), 140% 이상(대량 수급)", dates: D40, series: VOL40, as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "%", decimals: 0, chart_type: "vol_bar", ref_lines: [{value:100,label:"평균 100%",color:"#4B5563"},{value:60,label:"한산 60%",color:"#D97706"}], period_deltas: [{label:"최근",value:"53%",direction:"down"},{label:"5일 평균",value:"52%",direction:"down"},{label:"20일 평균",value:"78%",direction:"flat"}], extras: [{label:"미국(SPY)",value:"평균의 51%"},{label:"한국(코스피)",value:"평균의 55%"},{label:"기준선",value:"20일 평균 = 100%"}] },
+          { id: "kr_foreign", name: "코스피 외국인 수급", code: "KOSPI 외인", value: "-2,850억", change: "5일 -11,550억", direction: "down", status: "warn", status_label: "주의", one_liner: "외국인 매도 우위(5거래일 연속 순매도) — 지수 반등 탄력 둔화 체크", detail: "한국 코스피 시장의 외국인 일별 순매수 금액(억원)입니다.", threshold: "경계 기준: 일간 -5,000억 이하 매도 또는 5일 누적 -1.2조 이탈", dates: D40, series: FLOW40, as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "억", decimals: 0, chart_type: "bar", ref_lines: [{value:0,label:"기준 0억",color:"#6B7280"}], period_deltas: [{label:"당일",value:"-2,850억",direction:"down"},{label:"5일 누적",value:"-11,550억",direction:"down"},{label:"20일 누적",value:"-18,400억",direction:"down"}], extras: [{label:"5일 누적",value:"-11,550억"},{label:"기관 수급",value:"+1,420억"},{label:"개인 수급",value:"+1,180억"}] },
+          { id: "sox", name: "필라델피아 반도체", code: "SOX", value: "5,180.4", change: "+1.65%", direction: "up", status: "safe", status_label: "안정", one_liner: "반도체 주도력 강세 — AI·국내 대형 반도체 투심 우호적", detail: "AI 인프라 투자 심리와 한국 증시의 선행 온도계입니다.", threshold: "경계 기준: 하루 -2.0% 이상 하락 및 20일선 이탈", dates: D90, series: genWave(4850, 120, 3.6, 90), as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "", decimals: 0, chart_type: "line", ref_lines: [], period_deltas: [{label:"1주",value:"+2.9%",direction:"up"},{label:"1개월",value:"+4.6%",direction:"up"},{label:"3개월",value:"+6.8%",direction:"up"}], extras: [] }
+        ],
+        weekly: [
+          { id: "natgas", name: "천연가스 선물", code: "NG=F", value: "$3.42", change: "주간 +4.80%", direction: "up", status: "safe", status_label: "안정", one_liner: "천연가스 추세 안정 — 데이터센터 전력 원가 부담 제한", detail: "일간 날씨 노이즈가 커서 주간 추세선만 점검합니다.", threshold: "체크 포인트: 주간 ±12% 추세 이탈 여부", dates: D90, series: genWave(2.8, 0.25, 0.007, 90), as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "$", unit_suffix: "", decimals: 2, chart_type: "line", ref_lines: [], period_deltas: [{label:"1주",value:"+4.8%",direction:"up"},{label:"1개월",value:"+9.4%",direction:"up"},{label:"3개월",value:"+19.2%",direction:"up"}], extras: [] }
+        ],
+        monthly: [
+          { id: "fedfunds", name: "미국 연준 기준금리", code: "FEDFUNDS", value: "4.33%", change: "-0.25%p", direction: "down", status: "safe", status_label: "안정", one_liner: "금리 인하 사이클 진행 — 유동성 환경 점진 완화", detail: "글로벌 자금 조달 비용의 출발점입니다.", threshold: "체크 포인트: 동결 지속 vs 인하 속도", dates: M36, series: genWave(5.3, 0.08, -0.028, 36), as_of: "미리보기", ok: true, freq: "monthly", unit_prefix: "", unit_suffix: "%", decimals: 2, chart_type: "line", ref_lines: [], period_deltas: [{label:"3개월",value:"-0.50%p",direction:"down"},{label:"1년",value:"-1.00%p",direction:"down"},{label:"3년",value:"+0.25%p",direction:"up"}], extras: [] }
+        ]
+      }
+    };
+
+    const TAB_HINTS = {
+      daily: "경계·주의 순 정렬 · 탭하여 상세 차트 열기",
+      weekly: "주간 추세 · 경계·주의 항목 상단 배치",
+      monthly: "월간 거시 사이클 · 경계·주의 항목 상단 배치"
+    };
+
+    const TF_OPTIONS = {
+      daily: [
+        { key: "1m", label: "1개월", count: 22 },
+        { key: "3m", label: "3개월", count: 65 },
+        { key: "6m", label: "6개월", count: 130 },
+        { key: "1y", label: "1년", count: 260 }
+      ],
+      bar: [
+        { key: "2w", label: "2주", count: 10 },
+        { key: "1m", label: "1개월", count: 22 },
+        { key: "2m", label: "전체", count: 60 }
+      ],
+      vol_bar: [
+        { key: "1m", label: "1개월", count: 22 },
+        { key: "3m", label: "3개월", count: 65 },
+        { key: "6m", label: "6개월", count: 130 }
+      ],
+      monthly: [
+        { key: "1y", label: "1년", count: 12 },
+        { key: "3y", label: "3년", count: 36 },
+        { key: "5y", label: "5년", count: 60 }
+      ]
+    };
+
+    let state = {
+      data: null,
+      activeTab: "daily",
+      openIds: new Set(),
+      tfById: {},
+      syncingBg: false
+    };
+
+    const chartRegistry = {};
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function formatNum(val, item, forceSign = false) {
+      const dec = item.decimals != null ? item.decimals : 2;
+      const n = Number(val);
+      const sign = forceSign && n > 0 ? "+" : "";
+      const formatted = n.toLocaleString("ko-KR", {
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      });
+      return `${sign}${item.unit_prefix || ""}${formatted}${item.unit_suffix || ""}`;
+    }
+
+    function formatShortDate(dateStr, isMonthly) {
+      if (!dateStr) return "";
+      const parts = dateStr.split("-");
+      if (parts.length < 3) return dateStr;
+      if (isMonthly) return `${parts[0].slice(2)}.${parts[1]}`;
+      return `${parts[1]}/${parts[2]}`;
+    }
+
+    function calcMA(series, windowSize) {
+      const ma = [];
+      let sum = 0;
+      for (let i = 0; i < series.length; i++) {
+        sum += series[i];
+        if (i >= windowSize) sum -= series[i - windowSize];
+        ma.push(sum / Math.min(i + 1, windowSize));
+      }
+      return ma;
+    }
+
+    function getTfGroup(item) {
+      if (item.chart_type === "bar") return "bar";
+      if (item.chart_type === "vol_bar") return "vol_bar";
+      return item.freq === "monthly" ? "monthly" : "daily";
+    }
+
+    function getDefaultTf(item) {
+      const g = getTfGroup(item);
+      if (g === "bar" || g === "vol_bar") return "1m";
+      if (g === "monthly") return "3y";
+      return "3m";
+    }
+
+    function sliceForTf(item, tfKey) {
+      const g = getTfGroup(item);
+      const opts = TF_OPTIONS[g];
+      const opt = opts.find((o) => o.key === tfKey) || opts[0];
+      const dates = item.dates || [];
+      const series = item.series || [];
+      const maWin = (g === "bar" || g === "vol_bar") ? 5 : (g === "monthly" ? 6 : 20);
+      const fullMa = calcMA(series, maWin);
+
+      const start = Math.max(0, series.length - opt.count);
+      return {
+        dates: dates.slice(start),
+        series: series.slice(start),
+        ma: fullMa.slice(start),
+        maLabel: (g === "bar" || g === "vol_bar") ? "5일평균" : (g === "monthly" ? "6개월선" : "20일선")
+      };
+    }
+
+    function buildInteractiveChart(item) {
+      const tfKey = state.tfById[item.id] || getDefaultTf(item);
+      const g = getTfGroup(item);
+      const sliced = sliceForTf(item, tfKey);
+      const { dates, series, ma, maLabel } = sliced;
+
+      if (!series || series.length < 2) {
+        return `<div class="skeleton" style="padding:26px 0;">차트 데이터가 아직 준비되지 않았습니다.</div>`;
+      }
+
+      const isBar = item.chart_type === "bar";
+      const isVolBar = item.chart_type === "vol_bar";
+      const isMonthly = item.freq === "monthly";
+      const W = 400, H = 162;
+      const padL = 8, padR = 56, padT = 14, padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+
+      let minVal = Math.min(...series, ...ma);
+      let maxVal = Math.max(...series, ...ma);
+      if (isBar) {
+        minVal = Math.min(minVal, 0);
+        maxVal = Math.max(maxVal, 0);
+      } else if (isVolBar) {
+        minVal = 0;
+        maxVal = Math.max(maxVal, 125);
+      }
+
+      const baseSpan = (maxVal - minVal) || Math.abs(maxVal) * 0.05 || 1;
+      const visibleRefs = (item.ref_lines || []).filter(
+        (r) => r.value >= minVal - baseSpan * 0.65 && r.value <= maxVal + baseSpan * 0.65
+      );
+      visibleRefs.forEach((r) => {
+        if (r.value < minVal) minVal = r.value;
+        if (r.value > maxVal) maxVal = r.value;
+      });
+
+      const padRange = ((maxVal - minVal) || 1) * 0.12;
+      const yMin = isVolBar ? 0 : (minVal - padRange);
+      const yMax = maxVal + padRange;
+      const ySpan = (yMax - yMin) || 1;
+
+      const xAt = (i) => {
+        if (isBar || isVolBar) {
+          const slot = plotW / series.length;
+          return padL + slot * (i + 0.5);
+        }
+        return padL + (i / (series.length - 1)) * plotW;
+      };
+      const yAt = (v) => padT + (1 - (v - yMin) / ySpan) * plotH;
+
+      const yTicks = isBar ? [yMax, 0, yMin] : (isVolBar ? [yMax, 100, 0] : [yMax, (yMax + yMin) / 2, yMin]);
+      const gridSvg = yTicks.map((tv) => {
+        const y = yAt(tv).toFixed(1);
+        const boldLine = (tv === 0 && isBar) || (tv === 100 && isVolBar);
+        return `
+          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${boldLine ? "#9CA3AF" : "#ECEFF3"}" stroke-width="${boldLine ? "1.1" : "1"}" />
+          <text x="${W - padR + 5}" y="${(Number(y) + 3.5).toFixed(1)}" font-size="9.3" fill="#8B95A1" font-family="system-ui, sans-serif">${escapeHtml(formatNum(tv, item, isBar))}</text>
+        `;
+      }).join("");
+
+      const midIdx = Math.floor((dates.length - 1) / 2);
+      const xLabelsSvg = `
+        <text x="${padL}" y="${H - 5}" font-size="9.5" fill="#8B95A1" text-anchor="start">${escapeHtml(formatShortDate(dates[0], isMonthly))}</text>
+        <text x="${xAt(midIdx).toFixed(1)}" y="${H - 5}" font-size="9.5" fill="#8B95A1" text-anchor="middle">${escapeHtml(formatShortDate(dates[midIdx], isMonthly))}</text>
+        <text x="${W - padR}" y="${H - 5}" font-size="9.5" fill="#8B95A1" text-anchor="end">${escapeHtml(formatShortDate(dates[dates.length - 1], isMonthly))}</text>
+      `;
+
+      const refSvg = isBar ? "" : visibleRefs.map((r) => {
+        const ry = yAt(r.value).toFixed(1);
+        return `
+          <line x1="${padL}" y1="${ry}" x2="${W - padR}" y2="${ry}" stroke="${r.color}" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.85" />
+          <rect x="${padL + 2}" y="${(Number(ry) - 11).toFixed(1)}" width="${r.label.length * 6.5 + 8}" height="12" rx="3" fill="${r.color}" opacity="0.12" />
+          <text x="${padL + 6}" y="${(Number(ry) - 2.5).toFixed(1)}" font-size="8.8" font-weight="700" fill="${r.color}">${escapeHtml(r.label)}</text>
+        `;
+      }).join("");
+
+      const pts = series.map((v, i) => [xAt(i), yAt(v)]);
+      const maPts = ma.map((v, i) => [xAt(i), yAt(v)]);
+      const maPath = maPts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+
+      let mainVisualSvg = "";
+      let strokeColor = "#DC2626";
+      const lastVal = series[series.length - 1];
+      const lastP = pts[pts.length - 1];
+
+      if (isBar) {
+        const zeroY = yAt(0);
+        const barW = Math.max(3, Math.min(14, (plotW / series.length) * 0.68));
+        strokeColor = lastVal >= 0 ? "#DC2626" : "#2563EB";
+        mainVisualSvg = series.map((v, i) => {
+          const cx = pts[i][0];
+          const py = pts[i][1];
+          const top = Math.min(zeroY, py);
+          const bh = Math.max(1.5, Math.abs(py - zeroY));
+          const fill = v >= 0 ? "#EF4444" : "#3B82F6";
+          return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${top.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" opacity="0.82" />`;
+        }).join("") + `<path d="${maPath}" fill="none" stroke="#6366F1" stroke-width="1.6" stroke-dasharray="3.5 2.5" opacity="0.95" />`;
+      } else if (isVolBar) {
+        const baseY = yAt(0);
+        const barW = Math.max(2.5, Math.min(12, (plotW / series.length) * 0.68));
+        strokeColor = lastVal <= 62 ? "#D97706" : (lastVal >= 135 ? "#DC2626" : "#2563EB");
+        mainVisualSvg = series.map((v, i) => {
+          const cx = pts[i][0];
+          const py = pts[i][1];
+          const bh = Math.max(1.5, baseY - py);
+          const fill = v <= 62 ? "#F59E0B" : (v >= 135 ? "#EF4444" : "#60A5FA");
+          return `<rect x="${(cx - barW / 2).toFixed(1)}" y="${py.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" opacity="0.85" />`;
+        }).join("") + `<path d="${maPath}" fill="none" stroke="#6366F1" stroke-width="1.6" stroke-dasharray="3.5 2.5" opacity="0.95" />`;
+      } else {
+        const periodUp = lastVal >= series[0];
+        strokeColor = periodUp ? "#DC2626" : "#2563EB";
+        const gradId = `g-${item.id}-${tfKey}`;
+        const linePath = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ");
+        const areaPath = `${linePath} L ${lastP[0].toFixed(1)} ${(padT + plotH).toFixed(1)} L ${pts[0][0].toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+
+        let hiIdx = 0, loIdx = 0;
+        for (let i = 1; i < series.length; i++) {
+          if (series[i] > series[hiIdx]) hiIdx = i;
+          if (series[i] < series[loIdx]) loIdx = i;
+        }
+        mainVisualSvg = `
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.16"/>
+              <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.0"/>
+            </linearGradient>
+          </defs>
+          <path d="${areaPath}" fill="url(#${gradId})" />
+          <path d="${maPath}" fill="none" stroke="#6366F1" stroke-width="1.35" stroke-dasharray="3.5 2.5" opacity="0.85" />
+          <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="${pts[hiIdx][0].toFixed(1)}" cy="${pts[hiIdx][1].toFixed(1)}" r="2.6" fill="#DC2626" />
+          <circle cx="${pts[loIdx][0].toFixed(1)}" cy="${pts[loIdx][1].toFixed(1)}" r="2.6" fill="#2563EB" />
+          <circle cx="${lastP[0].toFixed(1)}" cy="${lastP[1].toFixed(1)}" r="3.4" fill="${strokeColor}" stroke="#FFFFFF" stroke-width="1.5" />
+        `;
+      }
+
+      const lastY = Math.max(padT + 8, Math.min(padT + plotH - 8, lastP[1]));
+      const curTagSvg = `
+        <rect x="${W - padR + 2}" y="${(lastY - 7.5).toFixed(1)}" width="${padR - 4}" height="15" rx="3" fill="${strokeColor}" />
+        <text x="${W - padR + 5}" y="${(lastY + 3.2).toFixed(1)}" font-size="8.8" font-weight="700" fill="#FFFFFF">${escapeHtml(formatNum(lastVal, item, isBar))}</text>
+      `;
+
+      chartRegistry[item.id] = {
+        item, dates, series, ma, maLabel, pts, padL, plotW, padT, plotH, W, isBar, isVolBar
+      };
+
+      const tfButtons = TF_OPTIONS[g].map((o) => `
+        <button type="button" class="tf-btn ${o.key === tfKey ? "active" : ""}" onclick="setTimeframe('${escapeHtml(item.id)}', '${o.key}')">${o.label}</button>
+      `).join("");
+
+      const latestMa = ma[ma.length - 1];
+      const subText = isBar
+        ? `${maLabel} ${formatNum(latestMa, item, true)}`
+        : (isVolBar
+          ? `${maLabel} ${formatNum(latestMa, item, false)}`
+          : `${maLabel} 대비 ${(lastVal - latestMa) >= 0 ? "+" : ""}${formatNum(lastVal - latestMa, { ...item, unit_prefix: "", unit_suffix: item.unit_suffix || "" })}`);
+
+      const mainLegLabel = isBar ? "순매수/도" : (isVolBar ? "거래량%" : "추세");
+
+      return `
+        <div class="chart-toolbar">
+          <div class="tf-group">${tfButtons}</div>
+          <div class="chart-legend">
+            <span class="leg-item"><span class="leg-line" style="background:${strokeColor}"></span>${mainLegLabel}</span>
+            <span class="leg-item"><span class="leg-ma"></span>${maLabel}</span>
+          </div>
+        </div>
+        <div class="chart-readout" id="readout-${escapeHtml(item.id)}">
+          <span class="readout-main"><strong>${escapeHtml(dates[dates.length - 1])}</strong> · ${escapeHtml(formatNum(lastVal, item, isBar))}</span>
+          <span class="readout-sub">${escapeHtml(subText)}</span>
+        </div>
+        <div class="chart-svg-wrap"
+             onmousemove="handleChartMove(event, '${escapeHtml(item.id)}')"
+             onmouseleave="handleChartLeave('${escapeHtml(item.id)}')"
+             ontouchstart="handleChartMove(event, '${escapeHtml(item.id)}')"
+             ontouchmove="handleChartMove(event, '${escapeHtml(item.id)}')"
+             ontouchend="handleChartLeave('${escapeHtml(item.id)}')">
+          <svg class="chart-svg" id="svg-${escapeHtml(item.id)}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+            ${gridSvg}
+            ${refSvg}
+            ${mainVisualSvg}
+            ${curTagSvg}
+            ${xLabelsSvg}
+            <line id="xhair-line-${escapeHtml(item.id)}" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#6B7280" stroke-width="1" stroke-dasharray="2 2" visibility="hidden" />
+            <circle id="xhair-dot-${escapeHtml(item.id)}" cx="0" cy="0" r="4" fill="#111827" stroke="#FFFFFF" stroke-width="1.8" visibility="hidden" />
+          </svg>
+        </div>
+      `;
+    }
+
+    window.handleChartMove = function(evt, id) {
+      const reg = chartRegistry[id];
+      if (!reg) return;
+      const svg = document.getElementById(`svg-${id}`);
+      if (!svg) return;
+
+      const clientX = evt.touches && evt.touches.length ? evt.touches[0].clientX : evt.clientX;
+      const rect = svg.getBoundingClientRect();
+      if (!rect.width) return;
+
+      const svgX = ((clientX - rect.left) / rect.width) * reg.W;
+      const ratio = Math.max(0, Math.min(1, (svgX - reg.padL) / reg.plotW));
+      const idx = Math.round(ratio * (reg.series.length - 1));
+      const pt = reg.pts[idx];
+      if (!pt) return;
+
+      const xLine = document.getElementById(`xhair-line-${id}`);
+      const xDot = document.getElementById(`xhair-dot-${id}`);
+      if (xLine && xDot) {
+        xLine.setAttribute("x1", pt[0].toFixed(1));
+        xLine.setAttribute("x2", pt[0].toFixed(1));
+        xLine.setAttribute("visibility", "visible");
+        xDot.setAttribute("cx", pt[0].toFixed(1));
+        xDot.setAttribute("cy", pt[1].toFixed(1));
+        xDot.setAttribute("visibility", "visible");
+      }
+
+      const readout = document.getElementById(`readout-${id}`);
+      if (readout) {
+        const val = reg.series[idx];
+        const maVal = reg.ma[idx];
+        const subTxt = reg.isBar
+          ? `${reg.maLabel} ${formatNum(maVal, reg.item, true)}`
+          : (reg.isVolBar
+            ? `${reg.maLabel} ${formatNum(maVal, reg.item, false)}`
+            : `${reg.maLabel} 대비 ${(val - maVal) >= 0 ? "+" : ""}${formatNum(val - maVal, { ...reg.item, unit_prefix: "", unit_suffix: reg.item.unit_suffix || "" })}`);
+        readout.innerHTML = `
+          <span class="readout-main"><strong>${escapeHtml(reg.dates[idx])}</strong> · ${escapeHtml(formatNum(val, reg.item, reg.isBar))}</span>
+          <span class="readout-sub">${escapeHtml(subTxt)}</span>
+        `;
+      }
+    };
+
+    window.handleChartLeave = function(id) {
+      const reg = chartRegistry[id];
+      if (!reg) return;
+      const xLine = document.getElementById(`xhair-line-${id}`);
+      const xDot = document.getElementById(`xhair-dot-${id}`);
+      if (xLine) xLine.setAttribute("visibility", "hidden");
+      if (xDot) xDot.setAttribute("visibility", "hidden");
+
+      const readout = document.getElementById(`readout-${id}`);
+      if (readout) {
+        const lastIdx = reg.series.length - 1;
+        const val = reg.series[lastIdx];
+        const maVal = reg.ma[lastIdx];
+        const subTxt = reg.isBar
+          ? `${reg.maLabel} ${formatNum(maVal, reg.item, true)}`
+          : (reg.isVolBar
+            ? `${reg.maLabel} ${formatNum(maVal, reg.item, false)}`
+            : `${reg.maLabel} 대비 ${(val - maVal) >= 0 ? "+" : ""}${formatNum(val - maVal, { ...reg.item, unit_prefix: "", unit_suffix: reg.item.unit_suffix || "" })}`);
+        readout.innerHTML = `
+          <span class="readout-main"><strong>${escapeHtml(reg.dates[lastIdx])}</strong> · ${escapeHtml(formatNum(val, reg.item, reg.isBar))}</span>
+          <span class="readout-sub">${escapeHtml(subTxt)}</span>
+        `;
+      }
+    };
+
+    window.setTimeframe = function(id, tfKey) {
+      state.tfById[id] = tfKey;
+      renderIndicatorList();
+    };
+
+    function renderAll() {
+      const d = state.data;
+      if (!d) return;
+
+      const isPreview = d.mode === "preview";
+      document.getElementById("updatedAt").textContent = d.updated_at || "";
+      if (state.syncingBg) {
+        document.getElementById("modeLabel").textContent = "갱신중";
+        document.getElementById("liveDot").className = "live-dot syncing";
+      } else {
+        document.getElementById("modeLabel").textContent = isPreview ? "미리보기" : "LIVE";
+        document.getElementById("liveDot").className = "live-dot" + (isPreview ? " preview" : "");
+      }
+      document.getElementById("previewBanner").classList.toggle("show", isPreview);
+
+      // 1. 오늘의 시장 정돈된 3줄 브리핑
+      const ov = d.overall || {};
+      const badge = document.getElementById("weatherBadge");
+      badge.className = "weather-badge " + (ov.level || "watch");
+      badge.textContent = ov.badge || "시장 점검";
+
+      const c = ov.counts || {};
+      document.getElementById("weatherCounts").innerHTML =
+        `<span class="wc-safe">안정 ${c.safe || 0}</span>` +
+        `<span class="wc-warn">주의 ${c.warn || 0}</span>` +
+        `<span class="wc-danger">경계 ${c.danger || 0}</span>`;
+
+      const pointsEl = document.getElementById("weatherPoints");
+      if (ov.points && ov.points.length) {
+        pointsEl.innerHTML = ov.points.map((pt) => {
+          const isAct = pt.tone === "action";
+          const tagCls = pt.tone ? `t-${pt.tone}` : "";
+          return `
+            <div class="brief-row ${isAct ? "row-action" : ""}">
+              <span class="brief-tag ${tagCls}">${escapeHtml(pt.label)}</span>
+              <span class="brief-txt">${escapeHtml(pt.text)}</span>
+            </div>
+          `;
+        }).join("");
+      } else {
+        pointsEl.innerHTML = `<div class="brief-row"><span class="brief-tag">요약</span><span class="brief-txt">${escapeHtml(ov.summary || "")}</span></div>`;
+      }
+
+      // 2. 간밤 주요 뉴스 (최대 3건, 메인 제목만)
+      const newsEl = document.getElementById("newsList");
+      const newsItems = (d.news || []).slice(0, 3);
+      if (!newsItems.length) {
+        newsEl.innerHTML = '<div class="skeleton" style="padding:10px;">현재 표시할 주요 뉴스가 없습니다. 잠시 후 새로고침해 주세요.</div>';
+      } else {
+        newsEl.innerHTML = newsItems.map((n, idx) => {
+          const href = n.link && n.link !== "#" ? escapeHtml(n.link) : "javascript:void(0)";
+          const target = n.link && n.link !== "#" ? 'target="_blank" rel="noopener noreferrer"' : "";
+          return `
+            <a class="news-item" href="${href}" ${target}>
+              <span class="news-num">${idx + 1}</span>
+              <span class="news-title">${escapeHtml(n.title)}</span>
+            </a>
+          `;
+        }).join("");
+      }
+
+      // 3. 탭 카운트 & 지표 목록
+      const tabs = d.tabs || { daily: [], weekly: [], monthly: [] };
+      document.getElementById("cnt-daily").textContent = `(${(tabs.daily || []).length})`;
+      document.getElementById("cnt-weekly").textContent = `(${(tabs.weekly || []).length})`;
+      document.getElementById("cnt-monthly").textContent = `(${(tabs.monthly || []).length})`;
+
+      renderIndicatorList();
+    }
+
+    function renderIndicatorList() {
+      const items = (state.data && state.data.tabs && state.data.tabs[state.activeTab]) || [];
+      document.getElementById("listHint").textContent = TAB_HINTS[state.activeTab] || "";
+
+      const allOpen = items.length > 0 && items.every((x) => state.openIds.has(x.id));
+      document.getElementById("toggleAllBtn").textContent = allOpen ? "모두 접기" : "모두 펼치기";
+
+      const container = document.getElementById("indList");
+      if (!items.length) {
+        container.innerHTML = '<div class="skeleton">표시할 지표가 없습니다.</div>';
+        return;
+      }
+
+      container.innerHTML = items.map((item) => {
+        const isOpen = state.openIds.has(item.id);
+        const cardRiskCls = item.status === "danger" ? "st-danger" : (item.status === "warn" ? "st-warn" : "");
+
+        const deltasHtml = (item.period_deltas && item.period_deltas.length)
+          ? `<div class="delta-grid">${item.period_deltas.map((p) => `
+              <div class="delta-cell">
+                <div class="delta-lbl">${escapeHtml(p.label)}</div>
+                <div class="delta-val dir-${escapeHtml(p.direction)}">${escapeHtml(p.value)}</div>
+              </div>
+            `).join("")}</div>`
+          : "";
+
+        const extrasHtml = (item.extras && item.extras.length)
+          ? `<div class="extras-row">${item.extras.map((e) =>
+              `<span class="extra-chip">${escapeHtml(e.label)}<strong>${escapeHtml(e.value)}</strong></span>`
+            ).join("")}</div>`
+          : "";
+
+        const detailInner = isOpen
+          ? `
+              <div class="chart-box">
+                ${buildInteractiveChart(item)}
+              </div>
+              ${deltasHtml}
+              ${extrasHtml}
+              <p class="detail-desc">${escapeHtml(item.detail)}</p>
+              <div class="detail-threshold">${escapeHtml(item.threshold)}</div>
+            `
+          : "";
+
+        return `
+          <article class="ind-card ${cardRiskCls} ${isOpen ? "open" : ""}" data-id="${escapeHtml(item.id)}">
+            <button class="ind-summary" type="button" onclick="toggleCard('${escapeHtml(item.id)}')">
+              <div class="ind-row-top">
+                <div class="ind-left">
+                  <span class="status-dot dot-${escapeHtml(item.status)}"></span>
+                  <span class="ind-name">${escapeHtml(item.name)}</span>
+                  <span class="ind-code">${escapeHtml(item.code)}</span>
+                </div>
+                <div class="ind-right">
+                  <div class="ind-nums">
+                    <div class="ind-val">${escapeHtml(item.value)}</div>
+                    <div class="ind-chg dir-${escapeHtml(item.direction)}">${escapeHtml(item.change)}</div>
+                  </div>
+                  <span class="pill pill-${escapeHtml(item.status)}">${escapeHtml(item.status_label)}</span>
+                  <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="6 9 12 15 18 9"></polyline>
+                  </svg>
+                </div>
+              </div>
+              <div class="ind-oneliner">${escapeHtml(item.one_liner)}</div>
+            </button>
+
+            <div class="ind-detail">${detailInner}</div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    window.toggleCard = function(id) {
+      if (state.openIds.has(id)) state.openIds.delete(id);
+      else state.openIds.add(id);
+      renderIndicatorList();
+    };
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        state.activeTab = btn.dataset.tab;
+        renderIndicatorList();
+      });
+    });
+
+    document.getElementById("toggleAllBtn").addEventListener("click", () => {
+      const items = (state.data && state.data.tabs && state.data.tabs[state.activeTab]) || [];
+      const allOpen = items.length > 0 && items.every((x) => state.openIds.has(x.id));
+      if (allOpen) items.forEach((x) => state.openIds.delete(x.id));
+      else items.forEach((x) => state.openIds.add(x.id));
+      renderIndicatorList();
+    });
+
+    async function loadData(force = false) {
+      const btn = document.getElementById("refreshBtn");
+      btn.classList.add("loading");
+      try {
+        if (window.location.protocol === "file:") {
+          throw new Error("file protocol");
+        }
+        const url = force ? "/api/market?force=1" : "/api/market?fast=1";
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        state.data = data;
+
+        if (!force && data.stale) {
+          state.syncingBg = true;
+          renderAll();
+          const freshRes = await fetch("/api/market?force=1", { cache: "no-store" });
+          if (freshRes.ok) {
+            state.data = await freshRes.json();
+          }
+          state.syncingBg = false;
+        }
+      } catch (err) {
+        if (!state.data) state.data = PREVIEW_DATA;
+        state.syncingBg = false;
+      } finally {
+        btn.classList.remove("loading");
+        renderAll();
+      }
+    }
+
+    document.getElementById("refreshBtn").addEventListener("click", () => loadData(true));
+    loadData(false);
+  </script>
+</body>
+</html>
