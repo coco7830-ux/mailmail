@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-지표추적자 (Indicator Tracker) v4 - 실시간 시장 지표, 거래량 비율, 외국인 수급, 뉴스 분석 엔진
+지표추적자 (Indicator Tracker) v5.0
+- 일간(14): 시장거래량, 코스피외국인, WTI유가, 비트코인 공포지수(24/7), 미 국채10년, 환율(원/달러/엔), SOX, 러셀2000, 구리/금, VIX, MOVE, 하이일드
+- 주간(5): 천연가스, 희토류 ETF, S&P500 동일가중, 장단기 금리차, 비트코인
+- 월간(5): 연준 기준금리, CPI, 실업률, M2 통화량, 산업생산
 외부 패키지(pip install) 없이 파이썬 표준 라이브러리만 사용합니다.
 """
 
@@ -67,6 +70,7 @@ DISK_CACHE_PATH = os.path.join(BASE_DIR, "cache_market.json")
 
 _CACHE = {"ts": 0.0, "data": None}
 CACHE_TTL_SEC = 300  # 5분 캐시
+CACHE_VERSION = "5.0"
 
 STATUS_PRIORITY = {
     "danger": 0,  # 경계 (최상단)
@@ -74,6 +78,27 @@ STATUS_PRIORITY = {
     "watch": 2,   # 관망
     "safe": 3,    # 안정 (하단)
 }
+
+FNG_KR_LABEL = {
+    "Extreme Fear": "극단적 공포",
+    "Fear": "공포",
+    "Neutral": "중립",
+    "Greed": "탐욕",
+    "Extreme Greed": "극단적 탐욕",
+}
+
+
+def _is_us_weekend(now_utc: datetime = None) -> bool:
+    """미국 주식/옵션(VIX)·선물 휴장 주말 구간 여부 (금 22:00 UTC ~ 일 22:00 UTC / 한국 토 07:00 ~ 월 07:00)."""
+    dt = now_utc or datetime.now(timezone.utc)
+    wd = dt.weekday()  # Mon=0 ... Fri=4, Sat=5, Sun=6
+    if wd == 5:
+        return True
+    if wd == 4 and dt.hour >= 22:
+        return True
+    if wd == 6 and dt.hour < 22:
+        return True
+    return False
 
 
 def _load_disk_cache():
@@ -84,7 +109,7 @@ def _load_disk_cache():
             return None, 0.0
         with open(DISK_CACHE_PATH, "r", encoding="utf-8") as f:
             obj = json.load(f)
-        if isinstance(obj, dict) and isinstance(obj.get("data"), dict):
+        if isinstance(obj, dict) and obj.get("version") == CACHE_VERSION and isinstance(obj.get("data"), dict):
             return obj["data"], float(obj.get("ts", 0.0))
     except Exception:
         pass
@@ -97,7 +122,7 @@ def _save_disk_cache(data: dict, ts: float):
     try:
         tmp_path = DISK_CACHE_PATH + ".tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump({"ts": ts, "data": data}, f, ensure_ascii=False)
+            json.dump({"version": CACHE_VERSION, "ts": ts, "data": data}, f, ensure_ascii=False)
         os.replace(tmp_path, DISK_CACHE_PATH)
     except Exception:
         pass
@@ -213,18 +238,74 @@ def fetch_yahoo_series(symbol: str, range_str: str = "1y", interval: str = "1d")
     }
 
 
+def fetch_btc_fear_greed(limit: int = 180):
+    """Alternative.me 크립토 공포·탐욕 지수(0~100, 365일 매일 갱신)를 수집합니다."""
+    url = f"https://api.alternative.me/fng/?limit={limit}&format=json"
+    text = _urlopen_text(url, JSON_HEADERS, timeout=4.5)
+    payload = json.loads(text)
+    rows = payload.get("data") or []
+    if not rows:
+        raise ValueError("Empty Fear & Greed response")
+
+    by_date = {}
+    ordered_dates = []
+    # API는 최신순으로 내려오므로 역순으로 시간순 정렬
+    for item in reversed(rows):
+        val_raw = item.get("value")
+        ts_raw = item.get("timestamp")
+        if val_raw is None or ts_raw is None:
+            continue
+        try:
+            val = float(val_raw)
+            ts = int(ts_raw)
+        except (ValueError, TypeError):
+            continue
+        d_str = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        if d_str not in by_date:
+            ordered_dates.append(d_str)
+        by_date[d_str] = (val, item.get("value_classification") or "")
+
+    if not ordered_dates:
+        raise ValueError("No valid Fear & Greed points")
+
+    dates = ordered_dates
+    series = [by_date[d][0] for d in dates]
+    latest = series[-1]
+    prev = series[-2] if len(series) >= 2 else latest
+    diff = latest - prev
+    cls_en = by_date[dates[-1]][1]
+    cls_kr = FNG_KR_LABEL.get(cls_en)
+    if not cls_kr:
+        if latest <= 25:
+            cls_kr = "극단적 공포"
+        elif latest <= 45:
+            cls_kr = "공포"
+        elif latest <= 55:
+            cls_kr = "중립"
+        elif latest <= 75:
+            cls_kr = "탐욕"
+        else:
+            cls_kr = "극단적 탐욕"
+
+    return {
+        "latest": latest,
+        "prev": prev,
+        "diff": diff,
+        "classification_en": cls_en,
+        "classification_kr": cls_kr,
+        "dates": dates,
+        "series": series,
+        "as_of": dates[-1],
+    }
+
+
 def _compute_volume_ratio_series(quote_obj: dict, is_kr: bool = False):
-    """
-    일별 거래량을 직전 20거래일 평균 거래량 대비 백분율(%)로 환산합니다.
-    100% = 평소 20일 평균, 50% = 반토막, 150% = 평소 대비 1.5배.
-    """
     if not quote_obj:
         return None
     dates = quote_obj.get("dates") or []
     vols = quote_obj.get("volumes") or []
     valid = [(d, v) for d, v in zip(dates, vols) if v is not None and v > 0]
 
-    # 장중(한국장 09:00~15:25 KST) 부분 거래량으로 인한 반토막 착시 방지
     if is_kr and valid:
         now_kst = datetime.now(KST)
         today_kst = now_kst.strftime("%Y-%m-%d")
@@ -424,7 +505,7 @@ def _title_tokens(title: str) -> set:
 def fetch_morning_news_top3():
     feed_urls = [
         "https://news.google.com/rss/search?q="
-        + urllib.parse.quote("뉴욕증시 OR 코스피 OR 나스닥 OR 연준 OR 환율 OR 반도체 when:2d")
+        + urllib.parse.quote("뉴욕증시 OR 코스피 OR 나스닥 OR 국제유가 OR 연준 OR 환율 OR 반도체 when:2d")
         + "&hl=ko&gl=KR&ceid=KR:ko",
         "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=ko&gl=KR&ceid=KR:ko",
     ]
@@ -432,7 +513,8 @@ def fetch_morning_news_top3():
     keywords = [
         "증시", "코스피", "코스닥", "나스닥", "다우", "S&P", "연준", "금리",
         "환율", "달러", "엔화", "반도체", "엔비디아", "삼성전자", "하이닉스",
-        "외국인", "국채", "물가", "CPI", "유가", "관세", "수출", "경기", "AI",
+        "외국인", "국채", "물가", "CPI", "유가", "원유", "전쟁", "중동",
+        "관세", "트럼프", "비트코인", "수출", "경기", "AI",
     ]
 
     def _fetch_feed(url):
@@ -512,6 +594,20 @@ def _calc_period_deltas(series, freq: str = "daily", unit_mode: str = "pct"):
             out.append({"label": label, "value": f"{avg:.0f}%", "direction": direction})
         return out
 
+    if unit_mode == "score":
+        # 365일 연속 데이터(공포·탐욕 지수): 1주(7일) / 1개월(30일) / 3개월(90일)
+        specs = [("1주", 7), ("1개월", 30), ("3개월", 90)]
+        out = []
+        latest = series[-1]
+        for label, offset in specs:
+            if n <= offset:
+                continue
+            d = latest - series[-1 - offset]
+            sign = "+" if d > 0 else ""
+            direction = "up" if d >= 1 else ("down" if d <= -1 else "flat")
+            out.append({"label": label, "value": f"{sign}{d:.0f}점", "direction": direction})
+        return out
+
     if freq == "monthly":
         specs = [("3개월", 3), ("1년", 12), ("3년", 36)]
     else:
@@ -562,7 +658,7 @@ def _make_card(
     decimals=2,
     delta_mode="pct",
     ref_lines=None,
-    chart_type="line",  # "line" | "bar" | "vol_bar"
+    chart_type="line",
 ):
     clean_pairs = [
         (d, float(v))
@@ -653,13 +749,132 @@ def _sort_by_risk(cards):
     return [c for _, c in indexed]
 
 
-def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None):
+def _build_all_indicators(
+    raw_yahoo: dict,
+    raw_fred: dict,
+    kr_flow: dict = None,
+    btc_fng: dict = None,
+    is_weekend: bool = None,
+):
+    if is_weekend is None:
+        is_weekend = _is_us_weekend()
+
     daily = []
     weekly = []
     monthly = []
 
-    # ---------------- DAILY 12 ----------------
-    # 0-A. 시장 거래량 (20일 평균 대비, 미국 SPY + 한국 코스피/KODEX200)
+    btc = raw_yahoo.get("BTC-USD")
+
+    # ---------------- DAILY 14 ----------------
+    # 0-A. 비트코인 공포지수 (주말 포함 24/7 위험심리 체온계)
+    if btc_fng:
+        v = btc_fng["latest"]
+        d = btc_fng["diff"]
+        cls_kr = btc_fng["classification_kr"]
+        btc_pct = btc["pct"] if btc else 0.0
+        btc_shock_danger = bool(btc and btc_pct <= -5.0)
+        btc_shock_warn = bool(btc and btc_pct <= -2.5)
+
+        if v <= 25 or d <= -12 or btc_shock_danger:
+            st, sl = "danger", "경계"
+            if btc_shock_danger and v > 25:
+                msg = f"BTC 실시간 급락({_fmt_pct(btc_pct)}) — 주말·장외 지정학 충격 선반영 경계"
+            else:
+                msg = f"{cls_kr}({v:.0f}점) — 24시간 위험회피 급확산, 장 개장 변동성 경계"
+        elif v <= 40 or d <= -7 or btc_shock_warn:
+            st, sl = "warn", "주의"
+            if btc_shock_warn and v > 40:
+                msg = f"BTC 약세({_fmt_pct(btc_pct)}) — 장외 위험심리 위축, 개장 흐름 주시"
+            else:
+                msg = f"{cls_kr}({v:.0f}점) — 위험자산 투심 위축, 돌발 뉴스·개장 갭 주의"
+        elif v >= 78:
+            st, sl = "warn", "주의"
+            msg = f"{cls_kr}({v:.0f}점) — 과열 구간, 단기 차익 실현 매물 출회 유의"
+        elif v <= 48:
+            st, sl = "watch", "관망"
+            msg = f"{cls_kr}({v:.0f}점) — 위험심리 보수적 관망 구간"
+        else:
+            st, sl = "safe", "안정"
+            msg = f"{cls_kr}({v:.0f}점) — 주말·장외 특이 공포 없이 위험선호 안정"
+
+        extras = [{"label": "심리 구간", "value": cls_kr}]
+        if btc:
+            extras.append({"label": "BTC 실시간", "value": f"${btc['latest']:,.0f} ({_fmt_pct(btc_pct)})"})
+        extras.append({"label": "반영 주기", "value": "365일 (주말 VIX 대체)"})
+
+        daily.append(_make_card(
+            "btc_fng", "비트코인 공포지수", "BTC F&G",
+            f"{v:.0f}점", f"{d:+.0f}점", _dir_of(d, 0.5),
+            st, sl, msg,
+            "주말에 멈추는 VIX와 달리 365일 열려 있는 크립토 시장의 공포·탐욕 지수(0=극단공포, 100=극단탐욕)입니다. 공포지수 갱신 전 돌발 충격도 BTC 실시간 급락으로 함께 감지합니다.",
+            "경계 기준: 25점 이하(극단적 공포), 하루 -12점 급락, 또는 BTC 24시간 -5% 급락",
+            btc_fng["dates"], btc_fng["series"], btc_fng["as_of"],
+            extras=extras, unit_suffix="점", decimals=0, delta_mode="score",
+            ref_lines=[
+                {"value": 25, "label": "극단공포 25", "color": "#DC2626"},
+                {"value": 75, "label": "과열 75", "color": "#D97706"},
+            ],
+        ))
+    elif btc:
+        # Alternative.me 지연 시 24/7 BTC 실시간 변동으로 자동 대체
+        v, pct = btc["latest"], btc["pct"]
+        if pct <= -5.0:
+            st, sl, msg = "danger", "경계", "BTC 24h 급락 — 주말·장외 지정학 충격 선반영 경계"
+        elif pct <= -2.5:
+            st, sl, msg = "warn", "주의", "BTC 24h 약세 — 위험자산 투자 심리 위축 주의"
+        elif pct >= 4.0:
+            st, sl, msg = "safe", "안정", "BTC 24h 강세 — 위험자산 선호 심리 우호적"
+        else:
+            st, sl, msg = "safe", "안정", "BTC 24h 안정권 — 장외 특이 공포 신호 없음"
+        daily.append(_make_card(
+            "btc_fng", "비트코인 공포대체 (24h)", "BTC 24H",
+            f"${v:,.0f}", _fmt_pct(pct), _dir_of(pct, 0.05),
+            st, sl, msg,
+            "공포지수 서버 지연 시 365일 거래되는 비트코인 실시간 등락률로 주말·장외 공포 심리를 대체 추적합니다.",
+            "경계 기준: 24시간 -5.0% 이상 급락 시 위험 회피 경보",
+            btc["dates"], btc["series"], btc["as_of"],
+            extras=[{"label": "대체 모드", "value": "BTC 실시간 24시간 변동"}],
+            unit_prefix="$", decimals=0,
+        ))
+    else:
+        daily.append(_fallback_card("btc_fng", "비트코인 공포지수", "BTC F&G", "주말 포함 24/7 위험심리 체온계", "25점 이하 극단적 공포 경계"))
+
+    # 0-B. WTI 국제유가 (전쟁·지정학·인플레 핵심 -> 주간에서 일간으로 승격!)
+    wti = raw_yahoo.get("CL=F")
+    if wti:
+        v, pct = wti["latest"], wti["pct"]
+        series = wti["series"]
+        wk_pct = ((v / series[-6]) - 1.0) * 100.0 if len(series) >= 6 and series[-6] else pct
+        if v >= 85 or pct >= 3.5 or wk_pct >= 8.0:
+            st, sl, msg = "danger", "경계", "유가 급등·고유가 경보 — 전쟁·공급 차질발 물가 및 증시 압박 경계"
+        elif v >= 80 or pct >= 1.8 or wk_pct >= 4.5:
+            st, sl, msg = "warn", "주의", "유가 상방 압력 — 지정학 리스크·인플레 우려 확산 주시"
+        elif v <= 58 or pct <= -4.0:
+            st, sl, msg = "warn", "주의", "유가 급락·저점 압박 — 글로벌 원유 수요·경기 위축 우려 점검"
+        else:
+            st, sl, msg = "safe", "안정", "유가 안정 밴드 — 물가·지정학 충격 제한적"
+
+        extras = [{"label": "주간 등락", "value": _fmt_pct(wk_pct)}]
+        if is_weekend:
+            extras.append({"label": "주말 안내", "value": "선물 휴장(월요일 오전 개장 반영)"})
+
+        daily.append(_make_card(
+            "wti", "WTI 국제유가", "CL=F",
+            f"${v:.2f}", _fmt_pct(pct), _dir_of(pct, 0.05),
+            st, sl, msg,
+            "전쟁·지정학 리스크와 인플레이션을 가장 즉각적으로 반영하는 핵심 원자재 지표입니다. 유가가 급등하면 국채 금리와 증시 밸류에이션을 동시에 압박합니다.",
+            "경계 기준: 일간 +3.5% 급등, 주간 +8% 급등, 또는 $85 돌파",
+            wti["dates"], series, wti["as_of"],
+            extras=extras, unit_prefix="$", decimals=1,
+            ref_lines=[
+                {"value": 80, "label": "주의 $80", "color": "#D97706"},
+                {"value": 85, "label": "경계 $85", "color": "#DC2626"},
+            ],
+        ))
+    else:
+        daily.append(_fallback_card("wti", "WTI 국제유가", "CL=F", "전쟁·지정학·인플레이션 핵심 온도계", "일간 +3.5% 급등 또는 $85 돌파 경계"))
+
+    # 0-C. 시장 거래량 (20일 평균 대비)
     spy_q = raw_yahoo.get("SPY")
     kr_vol_q = raw_yahoo.get("^KS11") or raw_yahoo.get("069500.KS")
     us_vol = _compute_volume_ratio_series(spy_q, is_kr=False)
@@ -668,7 +883,6 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
     if us_vol or kr_vol:
         extras = []
         if us_vol and kr_vol:
-            # 미국(SPY) 거래일 기준으로 가장 최근 한국 거래량 비율과 평균 계산
             kr_map = dict(zip(kr_vol["dates"], kr_vol["ratios"]))
             last_kr = kr_vol["ratios"][0]
             comb_dates = []
@@ -714,7 +928,7 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
             "mkt_vol", "시장 거래량", "VOL 20D",
             f"{v:.0f}%", f"평균대비 {diff_avg:+.0f}%p", _dir_of(diff_avg, 2.0),
             st, sl, msg,
-            "미국 대표 ETF(SPY)와 한국 코스피의 최근 거래량을 직전 20거래일 평균(=100%)과 비교한 수치입니다. 연말·휴장 전후처럼 60% 이하로 반토막 나면 작은 주문에도 주가가 과하게 흔들립니다.",
+            "미국 대표 ETF(SPY)와 한국 코스피의 최근 거래량을 직전 20거래일 평균(=100%)과 비교한 수치입니다. 60% 이하로 반토막 나면 작은 주문에도 주가가 과하게 흔들립니다.",
             "체크 기준: 60% 이하(한산·휩소 주의), 100%(보통), 140% 이상(대량 수급·변곡점)",
             comb_dates, comb_ratios, as_of,
             extras=extras, unit_suffix="%", decimals=0, delta_mode="vol_avg",
@@ -727,7 +941,7 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
     else:
         daily.append(_fallback_card("mkt_vol", "시장 거래량", "VOL 20D", "한·미 시장 20일 평균 대비 거래량 비율", "60% 이하 한산장 주의"))
 
-    # 0-B. 코스피 외국인 수급
+    # 0-D. 코스피 외국인 수급
     if kr_flow:
         v = kr_flow["latest"]
         s5 = kr_flow["sum_5d"]
@@ -981,7 +1195,7 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
     else:
         daily.append(_fallback_card("cu_au", "구리 / 금 비율", "Cu/Au", "실물경기 vs 안전자산 선호", "비율 급락 시 안전자산 쏠림 주의"))
 
-    # 8. VIX
+    # 8. VIX (주말 휴장 안내 포함)
     vix = raw_yahoo.get("^VIX")
     if vix:
         v, pct = vix["latest"], vix["pct"]
@@ -993,14 +1207,20 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
             st, sl, msg = "warn", "주의", "극단적 안도 구간 — 시장 방심 속 돌발 조정 유의"
         else:
             st, sl, msg = "safe", "안정", "변동성 안정권 — 정상적인 추세 대응 가능 환경"
+
+        vix_extras = []
+        if is_weekend:
+            msg += " (주말 휴장·금요일 종가 고정)"
+            vix_extras.append({"label": "주말 휴장", "value": "금요일 종가 고정 · 비트코인 공포지수 참고"})
+
         daily.append(_make_card(
             "vix", "VIX 주식 변동성", "VIX",
             f"{v:.2f}", _fmt_pct(pct), _dir_of(pct, 0.05),
             st, sl, msg,
-            "S&P 500 옵션 가격에 반영된 향후 30일 예상 변동성(공포 지수)입니다. 20을 넘기면 기관의 기계적 매도가 늘어나기 시작합니다.",
+            "S&P 500 옵션 가격에 반영된 향후 30일 예상 변동성(공포 지수)입니다. 주말에는 미국 옵션장이 닫혀 움직이지 않으므로 주말 이슈는 비트코인 공포지수로 함께 확인합니다.",
             "경계 기준: 20 돌파(주의), 25 이상(경계), 12 이하(과열 방심)",
             vix["dates"], vix["series"], vix["as_of"],
-            decimals=1,
+            extras=vix_extras, decimals=1,
             ref_lines=[
                 {"value": 20, "label": "주의 20", "color": "#D97706"},
                 {"value": 25, "label": "경계 25", "color": "#DC2626"},
@@ -1075,7 +1295,7 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
         else:
             daily.append(_fallback_card("hy_oas", "하이일드 스프레드", "HY OAS", "기업 신용 위험·부도 경보기", "4.0%p 돌파 시 경계"))
 
-    # ---------------- WEEKLY 6 ----------------
+    # ---------------- WEEKLY 5 ----------------
     ng = raw_yahoo.get("NG=F")
     if ng:
         v, pct = ng["latest"], ng["pct"]
@@ -1123,31 +1343,6 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
         ))
     else:
         weekly.append(_fallback_card("remx", "희토류·전략금속 ETF", "REMX", "미·중 공급망·전략소재 온도계", "주간 ±5% 급변 시 이슈 확인"))
-
-    wti = raw_yahoo.get("CL=F")
-    if wti:
-        v, pct = wti["latest"], wti["pct"]
-        series = wti["series"]
-        wk_pct = ((v / series[-6]) - 1.0) * 100.0 if len(series) >= 6 and series[-6] else pct
-        if v >= 85 or wk_pct >= 7:
-            st, sl, msg = "danger", "경계", "유가 급등 부담 — 인플레이션 재점화·금리 압박 우려"
-        elif v <= 58:
-            st, sl, msg = "warn", "주의", "유가 저점 압박 — 글로벌 원유 수요·경기 침체 우려 점검"
-        else:
-            st, sl, msg = "safe", "안정", "유가 적정 밴드 — 물가·경기 모두 부담 없는 구간"
-        weekly.append(_make_card(
-            "wti", "WTI 국제유가", "CL=F",
-            f"${v:.2f}", f"주간 {_fmt_pct(wk_pct)}", _dir_of(wk_pct, 0.1),
-            st, sl, msg,
-            "에너지 물가와 지정학 리스크의 중심축입니다. 너무 높아도(인플레), 너무 낮아도(침체) 증시에 부담이 됩니다.",
-            "적정 밴드: $60~$82 (상단 돌파 시 물가 경계)",
-            wti["dates"], series, wti["as_of"],
-            extras=[{"label": "일간 등락", "value": _fmt_pct(pct)}],
-            unit_prefix="$", decimals=1,
-            ref_lines=[{"value": 85, "label": "경계 $85", "color": "#DC2626"}],
-        ))
-    else:
-        weekly.append(_fallback_card("wti", "WTI 국제유가", "CL=F", "인플레이션·지정학 온도계", "$85 돌파 시 물가 경계"))
 
     rsp = raw_yahoo.get("RSP")
     if rsp:
@@ -1223,7 +1418,6 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
     else:
         weekly.append(_fallback_card("t10y2y", "장단기 금리차 (10Y-2Y)", "10Y-2Y", "경기 사이클 변곡점 지표", "역전 해소 직후 급확대 주시"))
 
-    btc = raw_yahoo.get("BTC-USD")
     if btc:
         v, pct = btc["latest"], btc["pct"]
         series = btc["series"]
@@ -1375,8 +1569,11 @@ def _build_all_indicators(raw_yahoo: dict, raw_fred: dict, kr_flow: dict = None)
     return _sort_by_risk(daily), _sort_by_risk(weekly), _sort_by_risk(monthly)
 
 
-def _summarize_overall(daily_cards):
-    """한눈에 읽히는 3줄 정돈 브리핑 (핵심 변수 / 수급·거래량 / 오늘 대응)."""
+def _summarize_overall(daily_cards, is_weekend: bool = None):
+    """한눈에 읽히는 3줄 정돈 브리핑 (핵심 변수 / 수급·유가·주말심리 / 오늘 대응)."""
+    if is_weekend is None:
+        is_weekend = _is_us_weekend()
+
     counts = {"safe": 0, "watch": 0, "warn": 0, "danger": 0}
     by_id = {}
     dangers = []
@@ -1397,35 +1594,47 @@ def _summarize_overall(daily_cards):
     def _tag(c):
         return f"{c['name']}({c['value']})"
 
-    # 1줄: 핵심 변수 (압박 또는 안정 축)
-    macro_press = [by_id[k] for k in ("us10y", "usdkrw", "dxy", "usdjpy") if k in by_id and by_id[k]["status"] in ("danger", "warn")]
-    vol_press = [by_id[k] for k in ("vix", "move", "hy_oas") if k in by_id and by_id[k]["status"] in ("danger", "warn")]
+    macro_press = [by_id[k] for k in ("us10y", "usdkrw", "dxy", "usdjpy", "wti") if k in by_id and by_id[k]["status"] in ("danger", "warn")]
+    vol_press = [by_id[k] for k in ("vix", "move", "hy_oas", "btc_fng") if k in by_id and by_id[k]["status"] in ("danger", "warn")]
+    wti_card = by_id.get("wti")
+    fng_card = by_id.get("btc_fng")
 
+    # 1줄: 핵심 변수
     if dangers:
         focus = ", ".join(_tag(c) for c in (dangers + warns)[:2])
-        if macro_press and vol_press:
+        if wti_card and wti_card["status"] == "danger":
+            p1_label, p1_tone = "유가·경계", "danger"
+            p1_text = f"{focus} — 지정학·유가 급등과 거시 변동성 경보가 동시에 켜졌습니다."
+        elif macro_press and vol_press:
             p1_label, p1_tone = "경계 신호", "danger"
-            p1_text = f"{focus} — 금리·환율 부담과 변동성이 동시에 커졌습니다."
+            p1_text = f"{focus} — 금리·환율 부담과 공포 지표가 동시에 커졌습니다."
         elif macro_press:
             p1_label, p1_tone = "거시 압력", "danger"
-            p1_text = f"{focus} — 금리·환율 쪽에서 증시 상단을 누르고 있습니다."
+            p1_text = f"{focus} — 금리·환율·유가 쪽에서 증시 상단을 누르고 있습니다."
         else:
             p1_label, p1_tone = "경계 신호", "danger"
-            p1_text = f"{focus} — 단기 변동성 확대 신호가 감지됩니다."
+            p1_text = f"{focus} — 단기 변동성·공포 확대 신호가 감지됩니다."
     elif warns:
         focus = ", ".join(_tag(c) for c in warns[:2])
         p1_label, p1_tone = "주의 변수", "warn"
         p1_text = f"{focus} 쪽 압력이 서서히 쌓이는 구간입니다."
     else:
         p1_label, p1_tone = "시장 날씨", "safe"
-        p1_text = "금리·환율·변동성 지표가 전반적으로 차분하게 유지 중입니다."
+        if is_weekend:
+            p1_text = "주말 휴장 구간(VIX·선물 금요일 종가 고정)이며 24시간 크립토 심리도 차분합니다."
+        else:
+            p1_text = "유가·금리·환율·변동성 지표가 전반적으로 차분하게 유지 중입니다."
 
-    # 2줄: 수급 · 거래량
+    # 2줄: 수급 · 거래량 · 주말 심리
     vol_card = by_id.get("mkt_vol")
     kr_card = by_id.get("kr_foreign")
     sox_card = by_id.get("sox")
 
     flow_bits = []
+    if is_weekend and fng_card:
+        flow_bits.append(f"주말 VIX 휴장 · 비트코인 공포지수({fng_card['value']})")
+    if wti_card and wti_card["status"] in ("danger", "warn"):
+        flow_bits.append(f"WTI 유가({wti_card['value']} {wti_card['change']})")
     if vol_card and vol_card["series"]:
         vr = vol_card["series"][-1]
         if vr <= 62:
@@ -1439,7 +1648,7 @@ def _summarize_overall(daily_cards):
             flow_bits.append(f"코스피 외국인({kr_card['value']}) 매도 우위")
         elif kr_card["status"] == "safe":
             flow_bits.append(f"코스피 외국인({kr_card['value']}) 유입")
-    if sox_card:
+    if sox_card and len(flow_bits) < 3:
         if sox_card["status"] == "safe":
             flow_bits.append(f"반도체(SOX {sox_card['change']}) 견조")
         elif sox_card["status"] in ("danger", "warn"):
@@ -1457,23 +1666,30 @@ def _summarize_overall(daily_cards):
         p3_text = "신규 진입은 아끼고 현금 비중과 기존 보유 종목 손절선 점검을 우선하세요."
     elif counts["danger"] >= 1 or counts["warn"] >= 4:
         level, badge = "warn", "주의 필요"
-        if thin_vol:
+        if is_weekend:
+            p3_text = "주말 지정학 이슈는 월요일 아침 선물(유가·나스닥·VIX) 개장 반응 확인 후 나눠서 대응하세요."
+        elif thin_vol:
             p3_text = "거래량이 얇아 속임수 등락이 잦으니 추격 매수를 피하고 나눠서 대응하세요."
         else:
-            p3_text = "서둘러 따라 사기보다 환율과 외국인 수급을 확인하며 천천히 분할 대응하세요."
+            p3_text = "서둘러 따라 사기보다 유가·환율과 외국인 수급 방향을 확인하며 천천히 분할 대응하세요."
     elif counts["warn"] >= 2:
         level, badge = "watch", "관망 구간"
-        if thin_vol:
+        if is_weekend:
+            p3_text = "주말 사이 돌발 뉴스는 비트코인 공포지수와 월요일 오전 유가 선물 개장가로 먼저 체크하세요."
+        elif thin_vol:
             p3_text = "한산한 장세인 만큼 무리한 돌파 매매보다 지지선 확인 후 차분히 접근하세요."
         else:
             p3_text = "무리하게 비중을 늘리기보다 주도 섹터 눌림목 위주로 살펴보는 편이 유리합니다."
     else:
         level, badge = "safe", "안정 흐름"
-        p3_text = "거시 변수 부담이 적은 날이니 평소 원칙과 종목 실적 흐름에 맞춰 대응하세요."
+        if is_weekend:
+            p3_text = "주말 돌발 변수가 생기면 VIX 대신 비트코인 공포지수와 BTC 실시간 등락을 먼저 확인하세요."
+        else:
+            p3_text = "거시 변수 부담이 적은 날이니 평소 원칙과 종목 실적 흐름에 맞춰 대응하세요."
 
     points = [
         {"label": p1_label, "tone": p1_tone, "text": p1_text},
-        {"label": "수급·거래량", "tone": "neutral", "text": p2_text},
+        {"label": "수급·심리", "tone": "neutral", "text": p2_text},
         {"label": "오늘 대응", "tone": "action", "text": p3_text},
     ]
 
@@ -1529,9 +1745,10 @@ def build_payload(force: bool = False):
     raw_yahoo = {}
     raw_fred = {}
     kr_flow = None
+    btc_fng = None
     news = []
 
-    ex = ThreadPoolExecutor(max_workers=24)
+    ex = ThreadPoolExecutor(max_workers=26)
     try:
         futs = {}
         for sym, rng, itv in yahoo_specs:
@@ -1539,6 +1756,7 @@ def build_payload(force: bool = False):
         for sid, days, mpts, yoy in fred_specs:
             futs[ex.submit(fetch_fred_series, sid, days, mpts, yoy)] = ("fred", sid)
         futs[ex.submit(fetch_kospi_foreign_flow)] = ("kr_flow", "kospi")
+        futs[ex.submit(fetch_btc_fear_greed, 180)] = ("btc_fng", "fng")
         futs[ex.submit(fetch_morning_news_top3)] = ("news", "top3")
 
         try:
@@ -1552,6 +1770,8 @@ def build_payload(force: bool = False):
                         raw_fred[key] = res
                     elif kind == "kr_flow":
                         kr_flow = res
+                    elif kind == "btc_fng":
+                        btc_fng = res
                     elif kind == "news":
                         news = res
                 except Exception:
@@ -1561,12 +1781,16 @@ def build_payload(force: bool = False):
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
 
-    daily, weekly, monthly = _build_all_indicators(raw_yahoo, raw_fred, kr_flow=kr_flow)
-    overall = _summarize_overall(daily)
+    weekend_flag = _is_us_weekend()
+    daily, weekly, monthly = _build_all_indicators(
+        raw_yahoo, raw_fred, kr_flow=kr_flow, btc_fng=btc_fng, is_weekend=weekend_flag
+    )
+    overall = _summarize_overall(daily, is_weekend=weekend_flag)
 
     payload = {
         "mode": "live",
         "stale": False,
+        "is_weekend": weekend_flag,
         "updated_at": datetime.now(KST).strftime("%Y.%m.%d %H:%M KST"),
         "overall": overall,
         "news": news,

@@ -779,8 +779,8 @@
 
     <!-- 일간 / 주간 / 월간 탭 -->
     <nav class="tabs-wrap" role="tablist">
-      <button class="tab-btn active" data-tab="daily">일간<span class="tab-cnt" id="cnt-daily">(12)</span></button>
-      <button class="tab-btn" data-tab="weekly">주간<span class="tab-cnt" id="cnt-weekly">(6)</span></button>
+      <button class="tab-btn active" data-tab="daily">일간<span class="tab-cnt" id="cnt-daily">(14)</span></button>
+      <button class="tab-btn" data-tab="weekly">주간<span class="tab-cnt" id="cnt-weekly">(5)</span></button>
       <button class="tab-btn" data-tab="monthly">월간<span class="tab-cnt" id="cnt-monthly">(5)</span></button>
     </nav>
 
@@ -794,7 +794,7 @@
     </main>
 
     <footer class="footer">
-      Yahoo Finance · Naver Finance · FRED · Google News 자동 연동
+      Yahoo Finance · Naver Finance · FRED · Alternative.me · Google News
     </footer>
   </div>
 
@@ -845,6 +845,8 @@
       ],
       tabs: {
         daily: [
+          { id: "btc_fng", name: "비트코인 공포지수", code: "BTC F&G", value: "24점", change: "-11점", direction: "down", status: "danger", status_label: "경계", one_liner: "극단적 공포(24점) — 24시간 위험회피 급확산, 장 개장 변동성 경계", detail: "주말에 멈추는 VIX와 달리 365일 열려 있는 크립토 시장의 공포·탐욕 지수(0~100)입니다.", threshold: "경계 기준: 25점 이하(극단적 공포), 하루 -12점 급락, 또는 BTC 24시간 -5% 급락", dates: D90, series: genWave(56, 7, -0.35, 90), as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "점", decimals: 0, chart_type: "line", ref_lines: [{value:25,label:"극단공포 25",color:"#DC2626"},{value:75,label:"과열 75",color:"#D97706"}], period_deltas: [{label:"1주",value:"-14점",direction:"down"},{label:"1개월",value:"-26점",direction:"down"},{label:"3개월",value:"-31점",direction:"down"}], extras: [{label:"심리 구간",value:"극단적 공포"},{label:"BTC 실시간",value:"$88,420 (-4.20%)"},{label:"반영 주기",value:"365일 (주말 VIX 대체)"}] },
+          { id: "wti", name: "WTI 국제유가", code: "CL=F", value: "$86.4", change: "+4.10%", direction: "up", status: "danger", status_label: "경계", one_liner: "유가 급등·고유가 경보 — 전쟁·공급 차질발 물가 및 증시 압박 경계", detail: "전쟁·지정학 리스크와 인플레이션을 가장 즉각적으로 반영하는 핵심 원자재 지표입니다.", threshold: "경계 기준: 일간 +3.5% 급등, 주간 +8% 급등, 또는 $85 돌파", dates: D90, series: genWave(72, 2.5, 0.16, 90), as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "$", unit_suffix: "", decimals: 1, chart_type: "line", ref_lines: [{value:80,label:"주의 $80",color:"#D97706"},{value:85,label:"경계 $85",color:"#DC2626"}], period_deltas: [{label:"1주",value:"+8.4%",direction:"up"},{label:"1개월",value:"+12.6%",direction:"up"},{label:"3개월",value:"+19.2%",direction:"up"}], extras: [{label:"주간 등락",value:"+8.40%"}] },
           { id: "move", name: "MOVE 채권 변동성", code: "MOVE", value: "116.4", change: "+6.20%", direction: "up", status: "danger", status_label: "경계", one_liner: "채권 변동성 발작 — 주식 시장 선행 충격 가능성 높음", detail: "채권판 VIX 지수입니다. 주식보다 먼저 반응하는 경향이 강합니다.", threshold: "경계 기준: 100 상회(주의), 115 이상(경계)", dates: D90, series: genWave(94, 4.5, 0.25, 90), as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "", decimals: 1, chart_type: "line", ref_lines: [{value:100,label:"주의 100",color:"#D97706"},{value:115,label:"경계 115",color:"#DC2626"}], period_deltas: [{label:"1주",value:"+5.4%",direction:"up"},{label:"1개월",value:"+12.1%",direction:"up"},{label:"3개월",value:"+21.0%",direction:"up"}], extras: [] },
           { id: "mkt_vol", name: "시장 거래량", code: "VOL 20D", value: "53%", change: "평균대비 -47%p", direction: "down", status: "warn", status_label: "주의", one_liner: "거래량 반토막(극단적 한산장) — 얇은 호가 속 휩소·추세 왜곡 주의", detail: "미국 SPY와 한국 코스피의 최근 거래량을 직전 20일 평균(=100%)과 비교합니다.", threshold: "체크 기준: 60% 이하(한산·휩소 주의), 100%(보통), 140% 이상(대량 수급)", dates: D40, series: VOL40, as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "%", decimals: 0, chart_type: "vol_bar", ref_lines: [{value:100,label:"평균 100%",color:"#4B5563"},{value:60,label:"한산 60%",color:"#D97706"}], period_deltas: [{label:"최근",value:"53%",direction:"down"},{label:"5일 평균",value:"52%",direction:"down"},{label:"20일 평균",value:"78%",direction:"flat"}], extras: [{label:"미국(SPY)",value:"평균의 51%"},{label:"한국(코스피)",value:"평균의 55%"},{label:"기준선",value:"20일 평균 = 100%"}] },
           { id: "kr_foreign", name: "코스피 외국인 수급", code: "KOSPI 외인", value: "-2,850억", change: "5일 -11,550억", direction: "down", status: "warn", status_label: "주의", one_liner: "외국인 매도 우위(5거래일 연속 순매도) — 지수 반등 탄력 둔화 체크", detail: "한국 코스피 시장의 외국인 일별 순매수 금액(억원)입니다.", threshold: "경계 기준: 일간 -5,000억 이하 매도 또는 5일 누적 -1.2조 이탈", dates: D40, series: FLOW40, as_of: "미리보기", ok: true, freq: "daily", unit_prefix: "", unit_suffix: "억", decimals: 0, chart_type: "bar", ref_lines: [{value:0,label:"기준 0억",color:"#6B7280"}], period_deltas: [{label:"당일",value:"-2,850억",direction:"down"},{label:"5일 누적",value:"-11,550억",direction:"down"},{label:"20일 누적",value:"-18,400억",direction:"down"}], extras: [{label:"5일 누적",value:"-11,550억"},{label:"기관 수급",value:"+1,420억"},{label:"개인 수급",value:"+1,180억"}] },
